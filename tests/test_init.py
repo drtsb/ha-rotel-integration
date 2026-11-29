@@ -678,7 +678,7 @@ async def test_source_volume_is_remembered_when_leaving_an_input(
 
 async def test_source_volumes_persist_in_storage(hass: HomeAssistant) -> None:
     """The per-source volumes round-trip through Home Assistant storage."""
-    store = Store(hass, 1, "rotel_control.test_source_volumes", delay=0)
+    store = Store(hass, 1, "rotel_control.test_source_volumes")
     await store.async_save({"Tuner": -35.0, "CD": -30.0})
     await asyncio.sleep(0)
     loaded = await store.async_load()
