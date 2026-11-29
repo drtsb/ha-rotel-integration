@@ -1,9 +1,8 @@
-# Rotel Control — Home Assistant Integration
+<h1><img src="custom_components/rotel_control/brand/icon.png" alt="Rotel Icon" width="36" align="absmiddle"> Rotel Control — Home Assistant Integration</h1>
 
-[![Active Installations](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Active%20Installs&query=%24.rotel_control.total&url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json)](https://analytics.home-assistant.io/integrations/) [![GitHub All Releases](https://img.shields.io/github/downloads/drtsb/ha-rotel-integration/total?color=2ea44f&logo=github&label=Downloads)](https://github.com/drtsb/ha-rotel-integration/releases) [![GitHub Release](https://img.shields.io/github/v/release/drtsb/ha-rotel-integration?color=blue&logo=github)](https://github.com/drtsb/ha-rotel-integration/releases/latest)
+[![Created by AI](https://img.shields.io/badge/Created_by-AI-8A2BE2.svg)](https://github.com/drtsb/ha-rotel-integration) [![Active Installations](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Active%20Installs&query=%24.rotel_control.total&url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json)](https://analytics.home-assistant.io/integrations/) [![GitHub All Releases](https://img.shields.io/github/downloads/drtsb/ha-rotel-integration/total?color=2ea44f&logo=github&label=Downloads)](https://github.com/drtsb/ha-rotel-integration/releases) [![GitHub Release](https://img.shields.io/github/v/release/drtsb/ha-rotel-integration?color=blue&logo=github)](https://github.com/drtsb/ha-rotel-integration/releases/latest)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/) [![CI](https://github.com/drtsb/ha-rotel-integration/actions/workflows/ci.yml/badge.svg)](https://github.com/drtsb/ha-rotel-integration/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/drtsb/ha-rotel-integration?color=lightgrey)](LICENSE)
-[![Created by AI](https://img.shields.io/badge/Created_by-AI-8A2BE2.svg)](https://github.com/drtsb/ha-rotel-integration)
-[![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/drtsb/<GIST_ID>/raw/rotel-integration-coverage.json)](https://github.com/drtsb/ha-rotel-integration/actions)
+[![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/drtsb/5e769a47fbc65bc9181cb2140eaed0d5/raw/rotel-card-coverage.json)](https://github.com/drtsb/ha-rotel-integration/actions)
 
 Custom Home Assistant integration for Rotel amplifiers and AV processors that expose the ASCII control interface over TCP (default port `9590`, also supports `9500`/`9600`).
 
@@ -73,7 +72,7 @@ Copy the `custom_components/rotel_control` directory into your Home Assistant `<
 
 ## 🎨 Lovelace Card
 
-Для управления усилителем через стилизованный интерфейс рекомендуется использовать официальную карточку [ha-rotel-card](https://github.com/drtsb/ha-rotel-card).
+For a styled amplifier control interface, use the official [ha-rotel-card](https://github.com/drtsb/ha-rotel-card).
 
 ---
 
@@ -144,6 +143,16 @@ pytest -q
 ```
 
 ---
+
+## 📄 License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+
+Official Rotel RS232 / IP ASCII control protocol (RA-1572): https://www.rotel.com/sites/default/files/product/rs232/RA1572%20Protocol.pdf
+
+## 🏠 Matter
+
+This integration does not implement Matter directly. Its entities are exposed to Matter controllers (such as Google Home) through Home Assistant's Matter bridge, subject to the device types Home Assistant maps for `media_player`, `select`, `number`, and `switch` entities.
 
 ## 📄 License
 
