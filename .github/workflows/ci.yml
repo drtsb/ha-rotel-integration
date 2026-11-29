@@ -83,6 +83,83 @@ jobs:
           message: ${{ steps.coverage.outputs.coverage }}%
           color: ${{ steps.coverage.outputs.coverage >= 80 && 'green' || (steps.coverage.outputs.coverage >= 50 && 'yellow' || 'red') }}
 
+  coverage-gate:
+    name: Coverage regression gate
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_test.txt
+
+      - name: Coverage of the pull request
+        run: |
+          python -m pytest --cov=custom_components/rotel_control \
+            --cov-report=json:coverage-pr.json tests/ -q
+
+      - name: Checkout the target branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.base_ref }}
+          path: base_repo
+
+      - name: Coverage of the target branch
+        working-directory: base_repo
+        run: |
+          python -m pytest --cov=custom_components/rotel_control \
+            --cov-report=json:coverage-base.json tests/ -q
+
+      - name: Compare coverage and fail on a regression
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          def load(path: str) -> float:
+              with open(path, encoding="utf-8") as handle:
+                  return json.load(handle)["totals"]["percent_covered"]
+
+          pr_cov = load("coverage-pr.json")
+          base_cov = load("base_repo/coverage-base.json")
+          delta = pr_cov - base_cov
+
+          summary = [
+              "## Coverage gate",
+              "",
+              f"- Base (`{os.environ.get('GITHUB_BASE_REF', 'base')}`): **{base_cov:.2f}%**",
+              f"- Pull request: **{pr_cov:.2f}%**",
+              f"- Delta: **{delta:+.2f}%**",
+          ]
+          text = "\n".join(summary)
+          print(text)
+
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as handle:
+                  handle.write(text + "\n")
+
+          if pr_cov < base_cov:
+              print(
+                  f"Coverage regression: PR {pr_cov:.2f}% is below base {base_cov:.2f}%",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          PY
+
   version-check:
     name: Manifest version increment
     runs-on: ubuntu-latest

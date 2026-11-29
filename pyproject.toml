@@ -10,3 +10,8 @@ python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = false
+
+[tool.coverage.report]
+# The integration must never fall below this coverage. CI enforces it on every
+# run, and the pull-request gate additionally forbids a drop against the base.
+fail_under = 95
