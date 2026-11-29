@@ -21,10 +21,12 @@ from .const import (
     CONF_MODEL_PROFILE,
     CONF_POLL_INTERVAL,
     CONF_PUSH_UPDATES,
+    CONF_REMEMBER_SOURCE_VOLUME,
     DEFAULT_MODEL_PROFILE,
     DEFAULT_POLL_INTERVAL,
     DEFAULT_PORT,
     DEFAULT_PUSH_UPDATES,
+    DEFAULT_REMEMBER_SOURCE_VOLUME,
     DOMAIN,
     PLATFORMS,
 )
@@ -63,11 +65,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: RotelConfigEntry) -> boo
         CONF_PUSH_UPDATES,
         entry.data.get(CONF_PUSH_UPDATES, DEFAULT_PUSH_UPDATES),
     )
+    remember_source_volume: bool = entry.options.get(
+        CONF_REMEMBER_SOURCE_VOLUME,
+        entry.data.get(CONF_REMEMBER_SOURCE_VOLUME, DEFAULT_REMEMBER_SOURCE_VOLUME),
+    )
 
     model = async_resolve_model(entry)
     api = RotelApi(host, port, model)
     coordinator = RotelCoordinator(
-        hass, entry, api, model, poll_interval, push_updates=push_updates
+        hass,
+        entry,
+        api,
+        model,
+        poll_interval,
+        push_updates=push_updates,
+        remember_source_volume=remember_source_volume,
     )
 
     await coordinator.async_config_entry_first_refresh()

@@ -28,6 +28,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceNotSupported
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.rotel_control.const import (
@@ -561,6 +562,127 @@ async def test_volume_is_restored_when_leaving_a_fixed_input(
     assert coordinator.data.source is not None
     assert coordinator.data.source.name == "Tuner"
     assert coordinator.data.volume_db == pytest.approx(-35.0)
+
+
+async def test_source_volume_is_restored_when_returning(
+    hass: HomeAssistant, device: FakeRotel
+) -> None:
+    """Switching away from an input and back to it restores its volume."""
+    entry = await _async_setup(hass, device)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    # -35 dB on Tuner (position 50 of the 0..96 front panel scale).
+    await hass.services.async_call(
+        "media_player",
+        "volume_set",
+        {"entity_id": "media_player.living_room_amplifier", "volume_level": 0.5},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "vol_50!" in device.received
+    device.received.clear()
+
+    # Leave Tuner for CD: the Tuner level is remembered.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.living_room_input", "option": "CD"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "cd!" in device.received
+    device.received.clear()
+
+    # Return to Tuner: its saved level is restored after the source command.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.living_room_input", "option": "Tuner"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "tuner!" in device.received
+    assert "vol_50!" in device.received
+    assert device.received.index("tuner!") < device.received.index("vol_50!")
+    assert coordinator.data.source is not None
+    assert coordinator.data.source.name == "Tuner"
+    assert coordinator.data.volume_db == pytest.approx(-35.0)
+
+
+async def test_source_volume_is_not_restored_when_remembering_is_off(
+    hass: HomeAssistant, device: FakeRotel
+) -> None:
+    """With the option off the amplifier keeps managing its own volume."""
+    entry = await _async_setup(hass, device)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator.remember_source_volume = False
+
+    await hass.services.async_call(
+        "media_player",
+        "volume_set",
+        {"entity_id": "media_player.living_room_amplifier", "volume_level": 0.5},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "vol_50!" in device.received
+    device.received.clear()
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.living_room_input", "option": "CD"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "cd!" in device.received
+    device.received.clear()
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.living_room_input", "option": "Tuner"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "tuner!" in device.received
+    # No volume command: the option is off, so nothing is restored.
+    assert "vol_50!" not in device.received
+
+
+async def test_source_volume_is_remembered_when_leaving_an_input(
+    hass: HomeAssistant, device: FakeRotel
+) -> None:
+    """The level left on an input is stored keyed by the input name."""
+    entry = await _async_setup(hass, device)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    await hass.services.async_call(
+        "media_player",
+        "volume_set",
+        {"entity_id": "media_player.living_room_amplifier", "volume_level": 0.5},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    device.received.clear()
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.living_room_input", "option": "CD"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert coordinator._source_volumes.get("Tuner") == pytest.approx(-35.0)
+
+
+async def test_source_volumes_persist_in_storage(hass: HomeAssistant) -> None:
+    """The per-source volumes round-trip through Home Assistant storage."""
+    store = Store(hass, 1, "rotel_control.test_source_volumes", delay=0)
+    await store.async_save({"Tuner": -35.0, "CD": -30.0})
+    await asyncio.sleep(0)
+    loaded = await store.async_load()
+    assert loaded == {"Tuner": -35.0, "CD": -30.0}
 
 
 # --- tone controls ------------------------------------------------------

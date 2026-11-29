@@ -20,6 +20,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import (
@@ -33,6 +34,7 @@ from .api import (
 )
 from .const import (
     DEFAULT_POLL_INTERVAL,
+    DEFAULT_REMEMBER_SOURCE_VOLUME,
     DOMAIN,
     EVENT_COMMAND_RECEIVED,
     MIN_PUSH_POLL_INTERVAL,
@@ -52,6 +54,10 @@ _QUIET_ATTRIBUTES: frozenset[str] = frozenset({"unsupported"})
 #: Debounce interval for push updates (seconds). Prevents flickering when
 #: the device sends multiple rapid reports (e.g., volume knob turns).
 PUSH_DEBOUNCE_SECONDS: float = 0.1
+
+#: Storage version of the per-source volume memory. Bump it when the on-disk
+#: shape of ``_source_volumes`` changes so old files are not misread.
+SOURCE_VOLUMES_STORAGE_VERSION: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +169,7 @@ class RotelCoordinator(DataUpdateCoordinator[RotelData]):
         poll_interval: int = DEFAULT_POLL_INTERVAL,
         *,
         push_updates: bool = True,
+        remember_source_volume: bool = DEFAULT_REMEMBER_SOURCE_VOLUME,
     ) -> None:
         """Initialise the coordinator."""
         super().__init__(
@@ -179,6 +186,8 @@ class RotelCoordinator(DataUpdateCoordinator[RotelData]):
         self.model = model
         #: Whether to react to what the device reports without being asked.
         self.push_updates = push_updates
+        #: Remember the last volume of each input and restore it on source change.
+        self.remember_source_volume = remember_source_volume
         #: Poll interval the user asked for, so the coordinator can restore it.
         self._requested_interval = poll_interval
         #: Consecutive failed polls, surfaced through diagnostics.
@@ -195,6 +204,16 @@ class RotelCoordinator(DataUpdateCoordinator[RotelData]):
         #: restored when the user leaves it. The amplifier pins the volume to
         #: the fixed level of the input and does not remember the previous one.
         self._volume_before_fixed: float | None = None
+        #: Last volume used on each input, keyed by the input name. Restored
+        #: when the user returns to the input (while ``remember_source_volume``
+        #: is on) and persisted to disk so it survives a restart.
+        self._source_volumes: dict[str, float] = {}
+        #: Persists ``_source_volumes`` across restarts of Home Assistant.
+        self._store: Store[dict[str, float]] = Store(
+            hass,
+            SOURCE_VOLUMES_STORAGE_VERSION,
+            f"{DOMAIN}.source_volumes.{config_entry.entry_id}",
+        )
         self._device_id: str | None = None
         #: Debouncing for push updates: accumulate rapid reports and apply once.
         self._pending_push: dict[str, Any] | None = None
@@ -223,6 +242,19 @@ class RotelCoordinator(DataUpdateCoordinator[RotelData]):
             LOGGER.warning("Initial connection to %s failed: %s", self.api.host, err)
         if self.push_updates:
             self.async_start_listener()
+        # Restore the per-source volumes remembered before the last restart,
+        # so returning to an input still brings its level back.
+        loaded = await self._store.async_load()
+        if isinstance(loaded, dict):
+            self._source_volumes = {
+                str(source): float(volume)
+                for source, volume in loaded.items()
+                if isinstance(volume, (int, float))
+            }
+
+    async def _async_persist_source_volumes(self) -> None:
+        """Write the remembered per-source volumes to storage."""
+        await self._store.async_save(self._source_volumes)
 
     async def _async_update_data(self) -> RotelData:
         """Fetch the state of the amplifier."""
@@ -482,26 +514,50 @@ class RotelCoordinator(DataUpdateCoordinator[RotelData]):
         await self.async_request_refresh()
 
     async def async_set_source(self, source: str) -> None:
-        """Select an input and refresh.
+        """Select an input and restore the volume last used on it.
 
-        A fixed-volume input pins the amplifier's volume at its own level and
-        the front panel rolls it back when the input is changed by hand. Doing
-        the same from Home Assistant is the job of this method: the volume that
-        was active before entering a fixed-volume input is restored when the
-        user leaves it, so the volume does not stick at the fixed maximum.
+        The volume the amplifier had on the input we leave is remembered (when
+        ``remember_source_volume`` is on) so that returning to the input
+        restores it. A fixed-volume input pins the amplifier's volume itself:
+        entering one never restores a level the amplifier ignores, and leaving
+        one restores the level that was active before it.
+
+        The source command goes out first, and any volume restore follows it,
+        so a cached ``volume=fix`` of the input that was left (dropped by the
+        API) cannot be mistaken for a request the amplifier ignores.
         """
         resolved = await self.api.async_set_source(source)
         known = self.known_state
-        # Entering a fixed-volume input: remember the volume that was active so
-        # it can be restored when the input is left again.
-        if resolved.fixed_volume_db is not None and self._volume_before_fixed is None:
-            self._volume_before_fixed = known.volume_db
-        # Leaving a fixed-volume input: restore the volume that was active
-        # before it, because the amplifier does not roll the fixed volume back
-        # when the source is changed from Home Assistant.
-        elif self._volume_before_fixed is not None and resolved.fixed_volume_db is None:
+        previous = known.source
+
+        # Remember the level the amplifier was at on the input we are leaving.
+        # A fixed-volume input pins the level itself, so there is nothing to
+        # remember per-source for it — saving it would only pollute the store.
+        if (
+            self.remember_source_volume
+            and previous is not None
+            and known.volume_db is not None
+            and previous.fixed_volume_db is None
+        ):
+            self._source_volumes[previous.name] = known.volume_db
+            await self._async_persist_source_volumes()
+
+        restored: float | None = None
+        if resolved.fixed_volume_db is not None:
+            # Entering a fixed-volume input: the amplifier pins the volume.
+            if self._volume_before_fixed is None:
+                self._volume_before_fixed = known.volume_db
+        elif self._volume_before_fixed is not None:
+            # Leaving a fixed-volume input: restore the level that preceded it.
             restored = await self.api.async_set_volume(self._volume_before_fixed)
             self._volume_before_fixed = None
+        elif self.remember_source_volume:
+            # Returning to a normal input: restore its last remembered level.
+            saved = self._source_volumes.get(resolved.name)
+            if saved is not None:
+                restored = await self.api.async_set_volume(saved)
+
+        if restored is not None:
             known = known.apply(volume_db=restored)
         self._async_apply_command(known.apply(source=resolved))
         await self.async_request_refresh()
