@@ -10,7 +10,15 @@ Usage examples:
 from __future__ import annotations
 
 import argparse
+from io import BytesIO
 from pathlib import Path
+
+try:
+    from PIL import Image
+
+    _HAS_PIL = True
+except Exception:
+    _HAS_PIL = False
 
 import cairosvg
 
@@ -32,11 +40,21 @@ def _lighten(hexcolor: str, factor: float = 0.35) -> str:
 
 
 def logo_width(subtitle: str) -> int:
+    """Measure the real content bbox to set an exact canvas width."""
+    draft_w = 1024
+    draft = logo_svg("#000000", "#000000", subtitle, draft_w)
+    png = cairosvg.svg2png(bytestring=draft.encode(), output_width=draft_w, output_height=256)
+    if _HAS_PIL:
+        img = Image.open(BytesIO(png))
+        bbox = img.getbbox()
+        if bbox is not None:
+            left, _top, right, _bottom = bbox
+            return max(256, right + left)
+    # Fallback with a tighter coefficient.
     text_x = 266
     right_pad = 24
-    title_w = 5 * 77 * 0.65
-    subtitle_w = len(subtitle) * 33 * 0.65
-    needed = text_x + max(title_w, subtitle_w) + right_pad
+    subtitle_w = len(subtitle) * 33 * 0.50
+    needed = text_x + max(5 * 77 * 0.50, subtitle_w) + right_pad
     return max(512, int(needed))
 
 
