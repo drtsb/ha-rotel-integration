@@ -2112,8 +2112,8 @@ BRAND_DIR = Path(__file__).parent.parent / "custom_components" / "rotel_control"
 BRAND_SIZES = {
     "icon.png": (256, 256),
     "icon@2x.png": (512, 512),
-    "logo.png": (512, 256),
-    "logo@2x.png": (1024, 512),
+    "logo.png": (654, 256),
+    "logo@2x.png": (1308, 512),
 }
 
 
