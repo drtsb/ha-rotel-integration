@@ -31,7 +31,6 @@ def _lighten(hexcolor: str, factor: float = 0.35) -> str:
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
-
 def logo_width(subtitle: str) -> int:
     text_x = 266
     right_pad = 24
@@ -39,6 +38,7 @@ def logo_width(subtitle: str) -> int:
     subtitle_w = len(subtitle) * 33 * 0.65
     needed = text_x + max(title_w, subtitle_w) + right_pad
     return max(512, int(needed))
+
 
 def icon_svg(primary: str) -> str:
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
@@ -50,7 +50,9 @@ def icon_svg(primary: str) -> str:
 </svg>'''
 
 
-def logo_svg(primary: str, secondary: str, subtitle: str = "Amplifier Control", width: int = 512) -> str:
+def logo_svg(
+    primary: str, secondary: str, subtitle: str = "Amplifier Control", width: int = 512
+) -> str:
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 256" width="{width}" height="256">
   <rect x="14" y="58" width="228" height="140" rx="18" fill="none" stroke="{primary}" stroke-width="11"/>
   <circle cx="58" cy="100" r="13" fill="none" stroke="{primary}" stroke-width="9"/>
