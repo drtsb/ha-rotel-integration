@@ -23,6 +23,9 @@ CONF_INPUTS: Final = "inputs"
 #: control, the Rotel app) instead of waiting for the next poll.
 CONF_PUSH_UPDATES: Final = "push_updates"
 DEFAULT_PUSH_UPDATES: Final = True
+#: Remember the last volume level for each input and restore it on source change.
+CONF_REMEMBER_SOURCE_VOLUME: Final = "remember_source_volume"
+DEFAULT_REMEMBER_SOURCE_VOLUME: Final = True
 
 # Host/port/name come from homeassistant.const.
 #: TCP port of the Rotel ASCII control interface. 9590 is used by every model
